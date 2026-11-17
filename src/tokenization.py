@@ -1,15 +1,50 @@
 # Tokenization & Vocabulary
 #
-# Transformers operate on integer IDs rather than raw text.
-# The preprocessing pipeline therefore needs to:
-# 1. Build a vocabulary that maps each unique token to a stable integer ID.
-# 2. Reserve special tokens for padding, sequence boundaries, and unknown tokens.
-# 3. Provide a reverse mapping to convert predicted IDs back into tokens.
-# 4. Encode sentences using the vocabulary, mapping unseen tokens to <unk>.
-# 5. Pad or truncate sequences to a fixed length so they can be batched into tensors.
+# Transformers operate on integer token IDs rather than raw text. Tokenization
+# converts text into discrete tokens, and vocabulary construction assigns each
+# unique token a stable integer ID.
 #
-# The resulting integer sequences are passed to the embedding layer,
-# which converts token IDs into dense vector representations.
+# The preprocessing pipeline consists of the following steps:
+#
+# 1. Vocabulary construction:
+#    - Reserve special tokens (<pad>, <bos>, <eos>, <unk>) before corpus tokens.
+#    - Assign IDs in first-seen order to maintain deterministic mappings.
+#    - Use a set for efficient duplicate detection while preserving vocabulary
+#      insertion order through a list.
+#
+# 2. Reverse vocabulary mapping:
+#    - Maintain an ID-to-token mapping for decoding predicted token IDs back
+#      into human-readable tokens.
+#    - token_to_id: token -> integer ID
+#    - id_to_token: integer ID -> token
+#
+# 3. Sentence encoding:
+#    - Split sentences into whitespace-delimited tokens.
+#    - Map each token to its corresponding vocabulary ID.
+#    - Map out-of-vocabulary (OOV) tokens to the reserved <unk> ID.
+#
+# 4. Sentence decoding:
+#    - Convert a sequence of integer IDs back into their corresponding tokens
+#      using the reverse vocabulary mapping.
+#
+# 5. Sequence padding and truncation:
+#    - Neural networks process batches as fixed-shape tensors.
+#    - Pad shorter sequences with <pad> ID and truncate longer sequences
+#      to a common maximum sequence length.
+#    - Each encoded sequence therefore has shape (max_len,).
+#
+# 6. Batch construction:
+#    - Stack padded sequences into a single tensor of shape (B, L), where
+#      B is batch size and L is the fixed sequence length.
+#    - Use torch.long (int64) because embedding layers expect integer indices.
+#
+# The resulting batch of token IDs is passed to an embedding layer:
+#
+#       X = Embedding(token_ids)
+#
+# The embedding layer performs a lookup in a learned embedding matrix
+# of shape (vocab_size, d_model), producing dense representations of shape
+# (B, L, d_model).
 
 
 def build_token_to_id_vocab(

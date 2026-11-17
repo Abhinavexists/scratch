@@ -51,9 +51,11 @@ def build_padding_mask(token_ids, pad_id):
     mask = token_ids != pad_id
     return mask.unsqueeze(1).unsqueeze(2)
 
+
 def build_causal_mask(seq_len):
     mask = torch.tril(torch.ones(seq_len, seq_len))
     return mask.unsqueeze(0).unsqueeze(0).bool()
+
 
 def combine_padding_and_causal_masks(padding_mask, causal_mask):
     return padding_mask & causal_mask
