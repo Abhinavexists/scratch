@@ -45,34 +45,43 @@
 import math
 
 import torch
+from torch import Tensor
 
 
-def scale_embeddings_by_sqrt_d_model(embeddings, d_model):
+def scale_embeddings_by_sqrt_d_model(embeddings: Tensor, d_model: int) -> Tensor:
+    if d_model <= 0:
+        raise ValueError("d_model must be positive.")
     return math.sqrt(d_model) * embeddings
 
 
-def compute_positional_div_term(d_model):
+def compute_positional_div_term(d_model: int) -> Tensor:
+    if d_model <= 0:
+        raise ValueError("d_model must be positive.")
     # return a 1D FloatTensor of length d_model // 2 holding the sinusoidal frequency divisors
     indices = torch.arange(0, d_model, 2, dtype=torch.float32)
     return 10000 ** ((-2 * indices) / d_model)
 
 
-def build_position_index_column(max_len):
+def build_position_index_column(max_len: int) -> Tensor:
+    if max_len < 0:
+        raise ValueError("max_len can't be negative.")
     return torch.arange(max_len, dtype=torch.float32).unsqueeze(1)
 
 
-def fill_even_indices_with_sin(pe, position, div_term):
+def fill_even_indices_with_sin(
+    pe: Tensor, position: Tensor, div_term: Tensor
+) -> Tensor:
     pe[:, 0::2] = torch.sin(position * div_term)
     return pe
 
 
-def fill_odd_indices_with_cos(pe, position, div_term):
+def fill_odd_indices_with_cos(pe: Tensor, position: Tensor, div_term: Tensor) -> Tensor:
     pe[:, 1::2] = torch.cos(position * div_term[: pe[:, 1::2].shape[1]])
     return pe
 
 
 # Assemble the (max_len, d_model) sinusoidal positional encoding matrix.
-def build_sinusoidal_positional_encoding(max_len, d_model):
+def build_sinusoidal_positional_encoding(max_len: int, d_model: int) -> Tensor:
     position = build_position_index_column(max_len)
     div_term = compute_positional_div_term(d_model)
     pe = torch.zeros(max_len, d_model)
@@ -82,6 +91,12 @@ def build_sinusoidal_positional_encoding(max_len, d_model):
 
 
 # add the first L rows of positional_encoding to embedded_batch and return the sum.
-def add_positional_encoding_to_embeddings(embedded_batch, positional_encoding):
+def add_positional_encoding_to_embeddings(
+    embedded_batch: Tensor, positional_encoding: Tensor
+) -> Tensor:
     L = embedded_batch.shape[1]
+    if L > positional_encoding.shape[0]:
+        raise ValueError(
+            "positional_encoding must contain at least as many positions as the sequence."
+        )
     return embedded_batch + positional_encoding[:L, :].unsqueeze(0)

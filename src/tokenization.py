@@ -47,9 +47,15 @@
 # (B, L, d_model).
 
 
+from collections.abc import Sequence
+
+
 def build_token_to_id_vocab(
-    sentences: list[str], special=("<pad>", "<bos>", "<eos>", "<unk>")
-):
+    sentences: list[str],
+    special: Sequence[str] = ("<pad>", "<bos>", "<eos>", "<unk>"),
+) -> dict[str, int]:
+    if len(set(special)) != len(special):
+        raise ValueError("Special tokens must be unique.")
     vocab = list(special)
     for sentence in sentences:
         for token in sentence.split():
@@ -58,21 +64,27 @@ def build_token_to_id_vocab(
     return {token: idx for idx, token in enumerate(vocab)}
 
 
-def build_id_to_token_vocab(token_to_id: dict):
+def build_id_to_token_vocab(token_to_id: dict[str, int]) -> dict[int, str]:
     return {idx: token for token, idx in token_to_id.items()}
 
 
-def encode_sentence_to_ids(sentence: str, token_to_id: dict, unk_token="<unk>"):
+def encode_sentence_to_ids(
+    sentence: str, token_to_id: dict[str, int], unk_token: str = "<unk>"
+) -> list[int]:
+    if unk_token not in token_to_id:
+        raise ValueError(f"Vocabulary must contain the unknown token {unk_token!r}.")
     return [
         token_to_id.get(token, token_to_id[unk_token]) for token in sentence.split()
     ]
 
 
-def decode_ids_to_token(ids, id_to_token: dict):
+def decode_ids_to_token(ids: list[int], id_to_token: dict[int, str]) -> list[str]:
     return [id_to_token[idx] for idx in ids]
 
 
-def pad_id_sequence(ids: list, max_len: int, pad_id: int):
+def pad_id_sequence(ids: list[int], max_len: int, pad_id: int) -> list[int]:
+    if max_len < 0:
+        raise ValueError("max_len must be nonnegative.")
     if len(ids) < max_len:
         ids.extend([pad_id] * (max_len - len(ids)))
     return ids[:max_len]

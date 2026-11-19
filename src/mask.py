@@ -45,17 +45,22 @@
 # positions, preventing access to future tokens during autoregressive training.
 
 import torch
+from torch import Tensor
 
 
-def build_padding_mask(token_ids, pad_id):
+def build_padding_mask(token_ids: Tensor, pad_id: int) -> Tensor:
     mask = token_ids != pad_id
     return mask.unsqueeze(1).unsqueeze(2)
 
 
-def build_causal_mask(seq_len):
+def build_causal_mask(seq_len: int) -> Tensor:
+    if seq_len < 0:
+        raise ValueError("seq_len must be nonnegative.")
     mask = torch.tril(torch.ones(seq_len, seq_len))
     return mask.unsqueeze(0).unsqueeze(0).bool()
 
 
-def combine_padding_and_causal_masks(padding_mask, causal_mask):
+def combine_padding_and_causal_masks(
+    padding_mask: Tensor, causal_mask: Tensor
+) -> Tensor:
     return padding_mask & causal_mask
