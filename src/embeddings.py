@@ -59,13 +59,20 @@ def compute_positional_div_term(d_model: int) -> Tensor:
         raise ValueError("d_model must be positive.")
     # return a 1D FloatTensor of length d_model // 2 holding the sinusoidal frequency divisors
     indices = torch.arange(0, d_model, 2, dtype=torch.float32)
-    return 10000 ** ((-2 * indices) / d_model)
+    return torch.exp(-indices * math.log(10000) / d_model)  # log of exp form
 
 
 def build_position_index_column(max_len: int) -> Tensor:
     if max_len < 0:
         raise ValueError("max_len can't be negative.")
     return torch.arange(max_len, dtype=torch.float32).unsqueeze(1)
+
+
+#              Feature channel
+#              0   1   2   3   4   5
+# Position 0  [✓   ·   ✓   ·   ✓   ·]
+# Position 1  [✓   ·   ✓   ·   ✓   ·]
+# Position 2  [✓   ·   ✓   ·   ✓   ·]
 
 
 def fill_even_indices_with_sin(
