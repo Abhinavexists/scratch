@@ -1,7 +1,7 @@
-# Training Schedule, Label Smoothing, and Token Metrics
+# Transformer Training, Learning-Rate Schedule, and Token Metrics
 #
 # These helpers prepare decoder inputs, compute the learning rate, construct
-# smoothed targets, and measure loss and accuracy while ignoring padding.
+# smoothed targets, measure loss and accuracy, and run parameter updates.
 #
 # 1. Target shifting:
 #    Prepend a start token to each target sequence and remove the last column:
@@ -32,12 +32,53 @@
 #    Accuracy compares argmax predictions with gold IDs at non-pad positions.
 #    Clamping token counts to at least one avoids division by zero.
 #
+# 5. Batch training loss:
+#    Shift gold targets to form decoder inputs, run the Transformer, construct
+#    smoothed targets on the output's device and dtype, and average the loss
+#    over non-padding gold positions. Gold targets remain unshifted for loss.
+#
+# 6. Training steps and loops:
+#    Clear gradients, compute loss, backpropagate, calculate the Noam learning
+#    rate, and apply Adam. Each step returns a Python float; the loop returns
+#    one float per update and cycles through the supplied finite batches.
+#    itertools.cycle retains visited batches for reuse.
+#
+#    Loop step numbers start at one on each call, independently of Adam's
+#    persistent state counter. Repeated loop calls therefore restart the
+#    learning-rate schedule while retaining the optimizer's moment history.
+#
 # B is batch size; T is target sequence length; V is vocabulary size.
 # Token IDs have shape (B, T); log probabilities and smoothed targets have
 # shape (B, T, V). Masks use True for matching positions.
 
+from collections.abc import Iterable
+from itertools import cycle
+from typing import TypedDict
+
 import torch
 from torch import Tensor
+
+from attention_is_all_you_need.src.model.optimizer import (
+    AdamState,
+    apply_adam_step_to_all_parameters,
+    zero_all_parameter_gradients,
+)
+from attention_is_all_you_need.src.model.transformer import (
+    ModelParams,
+    run_transformer_forward,
+)
+
+
+class BatchTrainingConfig(TypedDict):
+    pad_id: int
+    start_id: int
+    vocab_size: int
+    smoothing: float
+    num_heads: int
+
+
+class TrainingConfig(BatchTrainingConfig):
+    warmup_steps: int
 
 
 # Shift each target sequence right, preserving its length, dtype, and device.
@@ -140,3 +181,97 @@ def compute_token_accuracy_ignoring_pad(
     non_pad = gold_token_ids != pad_id
     correct = (predictions == gold_token_ids) & non_pad
     return correct.sum() / non_pad.sum().clamp_min(1)
+
+
+# Return the teacher-forced loss averaged over non-pad gold targets.
+def compute_batch_training_loss(
+    src_batch: Tensor,
+    tgt_batch: Tensor,
+    model_params: ModelParams,
+    config: BatchTrainingConfig,
+) -> Tensor:
+    c = config
+    confidence = 1.0 - c["smoothing"]
+
+    decoder_input = shift_targets_right_with_start_token(tgt_batch, c["start_id"])
+
+    log_probabilities = run_transformer_forward(
+        src_batch, decoder_input, model_params, c["num_heads"], c["pad_id"]
+    )
+
+    smoothed = build_uniform_smoothing_distribution(
+        log_probabilities.shape, c["vocab_size"], c["smoothing"]
+    ).to(log_probabilities)
+
+    conf_smoothed = set_confidence_on_gold_tokens(smoothed, tgt_batch, confidence)
+
+    zero_pad_conf_smoothed = zero_pad_column_and_pad_token_rows(
+        conf_smoothed, tgt_batch, c["pad_id"]
+    )
+
+    total_loss = compute_label_smoothed_kl_loss(
+        log_probabilities, zero_pad_conf_smoothed
+    )
+
+    return average_loss_over_non_pad_tokens(total_loss, tgt_batch, c["pad_id"])
+
+
+# Apply one backward/Adam update and return the pre-update loss as a float.
+def run_training_step_with_backprop(
+    src_batch: Tensor,
+    tgt_batch: Tensor,
+    parameter_list: list[Tensor],
+    model_params: ModelParams,
+    optimizer_state: AdamState,
+    step_number: int,
+    config: TrainingConfig,
+) -> float:
+    zero_all_parameter_gradients(parameter_list)
+
+    loss = compute_batch_training_loss(src_batch, tgt_batch, model_params, config)
+    loss.backward()
+
+    lr = compute_noam_learning_rate(
+        step_number,
+        model_params["src_embedding"].shape[1],
+        config["warmup_steps"],
+    )
+    apply_adam_step_to_all_parameters(parameter_list, optimizer_state, lr)
+
+    return loss.item()
+
+
+# Cycle through batches for num_steps updates, numbering this run from one.
+def run_training_loop_for_steps(
+    batches: Iterable[tuple[Tensor, Tensor]],
+    parameter_list: list[Tensor],
+    model_params: ModelParams,
+    optimizer_state: AdamState,
+    num_steps: int,
+    config: TrainingConfig,
+) -> list[float]:
+    if num_steps < 0:
+        raise ValueError("num_steps must be nonnegative.")
+
+    losses = []
+    batch_iterator = cycle(batches)
+    for step_number in range(1, num_steps + 1):
+        try:
+            src_batch, tgt_batch = next(batch_iterator)
+        except StopIteration as error:
+            raise ValueError(
+                "batches must contain at least one batch to train."
+            ) from error
+
+        loss = run_training_step_with_backprop(
+            src_batch,
+            tgt_batch,
+            parameter_list,
+            model_params,
+            optimizer_state,
+            step_number,
+            config,
+        )
+        losses.append(loss)
+
+    return losses
