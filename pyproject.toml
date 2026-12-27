@@ -1,7 +1,7 @@
 [project]
-name = "attention-is-all-you-need"
+name = "scratch"
 version = "0.1.0"
-description = "Reimplement the original encoder-decoder Transformer assembled from first principles."
+description = "Reimplement the original stuff from first principles."
 readme = "README.md"
 requires-python = ">=3.12"
 dependencies = [

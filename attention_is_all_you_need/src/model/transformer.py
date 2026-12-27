@@ -60,18 +60,23 @@ from typing import TypedDict
 import torch
 from torch import Tensor
 
-from src.embeddings import (
+from attention_is_all_you_need.src.model.embeddings import (
     add_positional_encoding_to_embeddings,
     build_sinusoidal_positional_encoding,
     scale_embeddings_by_sqrt_d_model,
 )
-from src.ffn import apply_residual_add_and_norm, position_wise_feed_forward_network
-from src.mask import (
+from attention_is_all_you_need.src.model.ffn import (
+    apply_residual_add_and_norm,
+    position_wise_feed_forward_network,
+)
+from attention_is_all_you_need.src.model.mask import (
     build_causal_mask,
     build_padding_mask,
     combine_padding_and_causal_masks,
 )
-from src.multi_head_attention import assemble_multi_head_attention_forward
+from attention_is_all_you_need.src.model.multi_head_attention import (
+    assemble_multi_head_attention_forward,
+)
 
 
 class ModelParams(TypedDict):

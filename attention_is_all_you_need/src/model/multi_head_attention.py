@@ -53,7 +53,9 @@
 
 from torch import Tensor
 
-from src.scalar_attention import scaled_dot_product_attention
+from attention_is_all_you_need.src.model.scalar_dot_product_attention import (
+    scaled_dot_product_attention,
+)
 
 
 def split_last_dim_into_heads(tensor: Tensor, num_heads: int) -> Tensor:
