@@ -55,6 +55,7 @@ def init_encoder_layer_parameters(
         raise ValueError("d_model and d_ff must be positive.")
     if num_heads <= 0 or d_model % num_heads != 0:
         raise ValueError("num_heads must be positive and evenly divide d_model.")
+
     return {
         # Self-attention projections.
         "w_q": _xavier_normal_weight(d_model, d_model),
@@ -83,6 +84,7 @@ def init_decoder_layer_parameters(
         raise ValueError("d_model and d_ff must be positive.")
     if num_heads <= 0 or d_model % num_heads != 0:
         raise ValueError("num_heads must be positive and evenly divide d_model.")
+
     return {
         # Masked self-attention projections.
         "w_q_self": _xavier_normal_weight(d_model, d_model),
@@ -117,6 +119,7 @@ def init_embedding_and_projection_parameters(
     """Initialize source/target embeddings and optionally tie projection to target."""
     if vocab_size <= 0 or d_model <= 0:
         raise ValueError("vocab_size and d_model must be positive.")
+
     src_embedding = _xavier_normal_weight(vocab_size, d_model)
     tgt_embedding = _xavier_normal_weight(vocab_size, d_model)
     output_projection = (

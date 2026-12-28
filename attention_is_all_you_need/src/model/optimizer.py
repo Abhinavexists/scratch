@@ -83,6 +83,7 @@ def apply_adam_bias_correction(
 ) -> tuple[Tensor, Tensor]:
     if step <= 0:
         raise ValueError("step must be positive for bias correction.")
+
     m_hat = m_t / (1 - beta1**step)
     v_hat = v_t / (1 - beta2**step)
 
@@ -113,10 +114,12 @@ def apply_adam_step_to_all_parameters(
 
     if not 0 <= beta1 < 1 or not 0 <= beta2 < 1:
         raise ValueError("beta1 and beta2 must be in [0, 1).")
+
     if learning_rate < 0 or epsilon <= 0:
         raise ValueError(
             "learning_rate must be nonnegative and epsilon must be positive."
         )
+
     if len(optimizer_state["m"]) != len(parameter_list) or len(
         optimizer_state["v"]
     ) != len(parameter_list):

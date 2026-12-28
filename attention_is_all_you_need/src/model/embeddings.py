@@ -51,12 +51,14 @@ from torch import Tensor
 def scale_embeddings_by_sqrt_d_model(embeddings: Tensor, d_model: int) -> Tensor:
     if d_model <= 0:
         raise ValueError("d_model must be positive.")
+
     return math.sqrt(d_model) * embeddings
 
 
 def compute_positional_div_term(d_model: int) -> Tensor:
     if d_model <= 0:
         raise ValueError("d_model must be positive.")
+
     # return a 1D FloatTensor of length d_model // 2 holding the sinusoidal frequency divisors
     indices = torch.arange(0, d_model, 2, dtype=torch.float32)
     return torch.exp(-indices * math.log(10000) / d_model)  # log of exp form
@@ -65,6 +67,7 @@ def compute_positional_div_term(d_model: int) -> Tensor:
 def build_position_index_column(max_len: int) -> Tensor:
     if max_len < 0:
         raise ValueError("max_len can't be negative.")
+
     return torch.arange(max_len, dtype=torch.float32).unsqueeze(1)
 
 
@@ -102,8 +105,10 @@ def add_positional_encoding_to_embeddings(
     embedded_batch: Tensor, positional_encoding: Tensor
 ) -> Tensor:
     L = embedded_batch.shape[1]
+
     if L > positional_encoding.shape[0]:
         raise ValueError(
             "positional_encoding must contain at least as many positions as the sequence."
         )
+
     return embedded_batch + positional_encoding[:L, :].unsqueeze(0)

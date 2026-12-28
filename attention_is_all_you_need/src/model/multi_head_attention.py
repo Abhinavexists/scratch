@@ -61,10 +61,12 @@ from attention_is_all_you_need.src.model.scalar_dot_product_attention import (
 def split_last_dim_into_heads(tensor: Tensor, num_heads: int) -> Tensor:
     # Split the projected feature dimension into equal-sized attention heads.
     batch_size, seq_len, d_model = tensor.shape
+
     if num_heads <= 0 or d_model == 0 or d_model % num_heads != 0:
         raise ValueError(
             "num_heads must be positive and evenly divide a positive d_model."
         )
+
     return tensor.reshape(batch_size, seq_len, num_heads, d_model // num_heads)
 
 

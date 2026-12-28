@@ -47,6 +47,7 @@ def compute_raw_attention_scores(query: Tensor, key: Tensor) -> Tensor:
 def scale_attention_scores(scores: Tensor, d_k: int) -> Tensor:
     if d_k <= 0:
         raise ValueError("d_k must be positive to scale attention scores.")
+
     return scores / math.sqrt(d_k)
 
 
@@ -55,6 +56,7 @@ def mask_attention_scores_with_neg_inf(scores: Tensor, mask: Tensor) -> Tensor:
         raise TypeError(
             "mask must be boolean: True for allowed positions, False for blocked ones."
         )
+
     return scores.masked_fill(~mask, float("-inf"))
 
 

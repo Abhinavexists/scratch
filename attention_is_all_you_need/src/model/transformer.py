@@ -304,6 +304,7 @@ def apply_final_output_projection(
         raise ValueError(
             "output_projection_weight must have shape (d_model, vocab_size) matching decoder features."
         )
+
     # The projection is already in (d_model, vocab_size) order.
     logits = decoder_output @ output_projection_weight
     return logits if output_projection_bias is None else logits + output_projection_bias
@@ -320,6 +321,7 @@ def tie_output_projection_to_token_embeddings(
         raise ValueError(
             "token_embedding_weight must have shape (vocab_size, d_model)."
         )
+
     # Transpose without copying so updates remain shared with the embeddings.
     return token_embedding_weight.T
 
@@ -355,6 +357,7 @@ def run_transformer_forward(
         )
     if (src_ids < 0).any() or (tgt_ids < 0).any():
         raise IndexError("Token IDs must be nonnegative.")
+
     # Both lookups use their own (vocab_size, d_model) embedding table.
     x = model_params["src_embedding"][src_ids]
     y = model_params["tgt_embedding"][tgt_ids]

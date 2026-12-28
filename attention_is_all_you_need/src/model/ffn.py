@@ -76,6 +76,7 @@ def compute_layer_norm_mean_and_variance(x: Tensor) -> tuple[Tensor, Tensor]:
         raise ValueError(
             "x must have a nonempty feature dimension for layer normalization."
         )
+
     mean = x.mean(dim=-1, keepdim=True)
     variance = ((x - mean) ** 2).mean(dim=-1, keepdim=True)
     return mean, variance
@@ -86,6 +87,7 @@ def normalize_and_scale_with_gamma_beta(
 ) -> Tensor:
     if not eps > 0:
         raise ValueError("eps must be positive to stabilize layer normalization.")
+
     mean, variance = compute_layer_norm_mean_and_variance(x)
     normalized = (x - mean) / torch.sqrt(variance + eps)
     return normalized * gamma + beta
@@ -100,6 +102,7 @@ def apply_residual_add_and_norm(
 ) -> Tensor:
     if residual_input.shape != sublayer_output.shape:
         raise ValueError("residual_input and sublayer_output must have the same shape.")
+
     residual_add = residual_input + sublayer_output
     return normalize_and_scale_with_gamma_beta(residual_add, gamma, beta, eps)
 
@@ -109,4 +112,5 @@ def apply_dropout_with_keep_mask(
 ) -> Tensor:
     if not 0 < keep_prob <= 1:
         raise ValueError("keep_prob must be greater than 0 and at most 1.")
+
     return (x * keep_mask) / keep_prob
