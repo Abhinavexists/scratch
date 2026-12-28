@@ -1,7 +1,8 @@
-# Greedy and Beam-Search Decoding Helpers
+# Greedy Decoding and Beam-Search Helpers
 #
 # These operations select tokens and extend candidate sequences during
-# inference. They do not update model parameters or run the full decoding loop.
+# inference. Greedy decoding runs the full generation loop without updating
+# model parameters; beam-search operations remain individual building blocks.
 #
 # 1. Greedy selection:
 #    Select the highest-scoring vocabulary token independently for each
@@ -34,6 +35,16 @@
 #    start/end tokens. Return the sequence with the highest normalized score.
 #    alpha = 0 disables length normalization.
 #
+# 5. Greedy generation:
+#    Start every example with start_id, run the model on each growing prefix,
+#    and append the last position's argmax token. Preserve the first EOS and
+#    append PAD for already-finished rows while other rows keep generating.
+#    Stop when every row finishes or max_new_tokens tokens have been appended.
+#    The returned LongTensor includes START, EOS when generated, and any padding
+#    after EOS. Its shape is (B, generated_length + 1); zero requested tokens
+#    returns only START. No gradient graph is built and source IDs are unchanged.
+#    This initial implementation recomputes the encoder for every generated token.
+#
 # B is batch size; K is the number of current beams; V is vocabulary size;
 # L is current sequence length. Candidate scores have shape (K, V), while
 # selected beam indices, token IDs, and scores each have shape (k,).
@@ -43,6 +54,11 @@ from typing import TypedDict
 
 import torch
 from torch import Tensor
+
+from attention_is_all_you_need.src.model.transformer import (
+    ModelParams,
+    run_transformer_forward,
+)
 
 
 class BeamCandidates(TypedDict):
@@ -143,3 +159,55 @@ def select_best_finished_beam(
         "sequence": finished_sequences[best_index],
         "score": normalized_scores[best_index],
     }
+
+
+# Generate a batch of sequences, including START, without tracking gradients.
+@torch.no_grad()
+def greedy_decode(
+    src_ids: Tensor,
+    model_params: ModelParams,
+    num_heads: int,
+    pad_id: int,
+    start_id: int,
+    end_id: int,
+    max_new_tokens: int,
+) -> Tensor:
+    if src_ids.ndim != 2:
+        raise ValueError("src_ids must have shape (batch_size, source_length).")
+
+    if src_ids.dtype not in (torch.int32, torch.int64):
+        raise TypeError("src_ids must contain integer token IDs (int32 or int64).")
+
+    if max_new_tokens < 0:
+        raise ValueError("max_new_tokens must be nonnegative.")
+
+    vocab_size = model_params["tgt_embedding"].shape[0]
+
+    if any(
+        token_id < 0 or token_id >= vocab_size
+        for token_id in (pad_id, start_id, end_id)
+    ):
+        raise ValueError(
+            "pad_id, start_id, and end_id must be valid target vocabulary IDs."
+        )
+
+    generated = torch.full(
+        (src_ids.shape[0], 1), start_id, dtype=torch.long, device=src_ids.device
+    )
+    finished = torch.zeros(src_ids.shape[0], dtype=torch.bool, device=src_ids.device)
+
+    if src_ids.shape[0] == 0:
+        return generated
+
+    for _ in range(max_new_tokens):
+        log_probabilities = run_transformer_forward(
+            src_ids, generated, model_params, num_heads, pad_id
+        )
+        next_tokens = pick_next_token_by_argmax(log_probabilities[:, -1, :])
+        next_tokens = next_tokens.masked_fill(finished, pad_id)
+        generated = torch.cat((generated, next_tokens.unsqueeze(-1)), dim=-1)
+        finished = mark_finished_beams(next_tokens, finished, end_id)
+        if finished.all():
+            break
+
+    return generated
